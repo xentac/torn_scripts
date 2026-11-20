@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Moar Attack Buttons
 // @namespace    http://tampermonkey.net/
-// @version      0.1
+// @version      0.2
 // @description  Adds a button to each weapon for faster fight initiation
 // @author       xentac
 // @match        https://www.torn.com/page.php?sid=attack*
@@ -15,7 +15,7 @@
   // Constants for script identification and selection
   const CUSTOM_BTN_CLASS = "script-bridge-trigger";
   const COMBAT_BTN_SELECTOR =
-    '[class*="modal____"] [class*="dialogWrapper___"] button[type="submit"]';
+    '[class*="modal___"] [class*="dialogWrapper___"] button[type="submit"]';
 
   /**
    * Finds the primary target button and triggers its click handler,
@@ -23,6 +23,15 @@
    */
   function executeCombatSequence() {
     const targetButton = document.querySelector(COMBAT_BTN_SELECTOR);
+    if (
+      targetButton.textContent.trim().toLowerCase() !== "start fight" &&
+      targetButton.textContent.trim().toLowerCase() !== "join fight"
+    ) {
+      console.warn(
+        "[Bridge Script] Target button doesn't have the right content (it's probably a leave/mug/hospitalize button)",
+      );
+      return;
+    }
     for (const c of targetButton.classList) {
       if (c.startsWith("btnTimer__")) {
         console.warn(
