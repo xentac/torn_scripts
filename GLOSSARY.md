@@ -1,0 +1,29 @@
+# Torn Scripts
+
+Userscripts that run on torn.com pages, mostly in Torn PDA, and also in Tampermonkey.
+
+## Inventory sending
+
+**Send**:
+Torn's inventory action that gives one item from the player's inventory to another player, with an optional message.
+_Avoid_: Gift, trade, transfer
+
+**Recipient**:
+A player who will get an item from a Send, identified by player ID.
+_Avoid_: Target, user, receiver
+
+**Recipient list**:
+The ordered list of Recipients that the script rotates through, with one Send per Recipient. At the end of the list, the script starts again from the top.
+_Avoid_: Queue, roster
+
+**Sending item**:
+The one item type that the script is currently giving out. The player changes it by hand, for example after they run out.
+_Avoid_: Selected item, current item
+
+**Message**:
+The optional text that goes with every Send. One Message is shared by all Recipients.
+_Avoid_: Note, comment
+
+**Tap**:
+One press of the script's button by the player. Each Tap does exactly one action that Torn can see.
+_Avoid_: Click (for the script's button), step
