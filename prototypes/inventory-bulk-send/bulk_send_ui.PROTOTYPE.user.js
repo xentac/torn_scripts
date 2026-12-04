@@ -35,6 +35,7 @@
     { key: "A", name: "Row button" },
     { key: "B", name: "In Send box" },
     { key: "C", name: "Fixed bar" },
+    { key: "D", name: "Top of Send box" },
   ];
   // Fake data for the labels. 7-digit IDs and a long name show the worst case.
   const RECIPIENTS = [2345678, 3456789, 1234567];
@@ -160,7 +161,13 @@
   }
 
   // ---------- Variant B: Tap button inside Torn's open Send box
-  function renderB() {
+  // top=false: variant B, button at the bottom of the box.
+  // top=true: variant D, a short button at the very top of the box, so the
+  // box's changing contents grow below it and the button does not move.
+  function renderB(top) {
+    const cls = top ? "bsp-b bsp-d" : "bsp-b";
+    const btn = top ? "bsp-compact" : "bsp-full";
+    const place = (box, holder) => (top ? box.prepend(holder) : box.append(holder));
     const boxes = [...document.querySelectorAll("ul.items-cont li[data-item] div.action-wrap.send-act")];
     if (!boxes.length) state.bStopped = false;
     if (!state.item && boxes.length === 1 && !state.bStopped) {
@@ -170,18 +177,18 @@
     }
     for (const b of boxes) {
       const li = b.closest("li[data-item]");
-      const holder = mk("div", "bsp-injected bsp-b");
+      const holder = mk("div", "bsp-injected " + cls);
       if (boxes.length > 1) {
         holder.append(mk("div", "bsp-warn", "Halted: more than one Send box is open"));
       } else if (state.item && li.getAttribute("data-item") === state.item.id) {
-        holder.append(tapButton("bsp-full"));
-        holder.append(guard(mk("a", "bsp-link", "Stop bulk send"), stopPick));
+        holder.append(tapButton(btn));
+        holder.append(guard(mk("a", "bsp-link", top ? "Stop" : "Stop bulk send"), stopPick));
       } else if (state.item) {
         holder.append(mk("div", "bsp-warn", `Bulk send is on for ${state.item.name}. Stop it to switch.`));
       } else {
         holder.append(mk("div", "bsp-hint", "Bulk send stopped. Close this box and open Send again to start."));
       }
-      b.append(holder);
+      place(b, holder);
     }
     if (!boxes.length && !state.item) {
       // Nothing to attach to. Show a hint at the top of the list.
@@ -194,10 +201,13 @@
       // Between Sends (no box open), the button has nowhere to live. Put it on the row.
       const li = document.querySelector(`ul.items-cont li[data-item="${state.item.id}"]`);
       if (li) {
-        const holder = mk("div", "bsp-injected bsp-b bsp-b-orphan");
-        holder.append(tapButton("bsp-full"));
-        holder.append(guard(mk("a", "bsp-link", "Stop bulk send"), stopPick));
-        li.append(holder);
+        const holder = mk("div", "bsp-injected " + cls + " bsp-b-orphan");
+        holder.append(tapButton(btn));
+        holder.append(guard(mk("a", "bsp-link", top ? "Stop" : "Stop bulk send"), stopPick));
+        // D: put it where the top of the box will be, so it stays in the same spot.
+        const cw = top && li.querySelector("div.cont-wrap");
+        if (cw) cw.prepend(holder);
+        else li.append(holder);
       }
     }
   }
@@ -282,7 +292,8 @@
     clear();
     document.body.classList.remove("bsp-c-pad");
     if (state.variant === "A") renderA();
-    if (state.variant === "B") renderB();
+    if (state.variant === "B") renderB(false);
+    if (state.variant === "D") renderB(true);
     if (state.variant === "C") renderC();
     renderSwitcher();
     // Drop the mutations that this render caused.
@@ -326,6 +337,9 @@
     .bsp-a-chip { position:absolute; top:5px; right:50px; z-index:5; padding:0; background:none; }
     .bsp-chip { font:bold 11px Arial,sans-serif; padding:2px 8px; min-height:24px; color:#cfc; background:#244; border:1px solid #6a6; border-radius:10px; cursor:pointer; }
     .bsp-b { margin-top:6px; padding:4px; border-top:1px dashed #6a6; }
+    .bsp-d { display:flex; align-items:center; gap:6px; margin:0 0 6px; padding:0; border:0; }
+    .bsp-d.bsp-b-orphan { padding:4px; }
+    .bsp-compact { flex:1; min-height:30px; padding:3px 8px; font-size:12px; border-width:1px; }
     .bsp-b-orphan { border:1px dashed #6a6; }
     .bsp-warn { padding:6px; font:bold 12px Arial,sans-serif; color:#fc6; }
     .bsp-hint { padding:6px; font:12px Arial,sans-serif; color:#cfc; background:rgba(42,125,42,.15); }
