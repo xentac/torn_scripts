@@ -1,0 +1,140 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LOCAL FIXTURE: fake Torn inventory (not torn.com)</title>
+<!--
+  PROTOTYPE, throw away. A fake item.php built from the selectors recorded in
+  "Record the inventory Send flow" (#2). The row title markup is a guess:
+  the recording did not cover it. Open this file in a browser to try the
+  prototype without torn.com. Sizes follow the recording: 386px rows are 35px,
+  70px when expanded, and about 235px with the Send box open.
+-->
+<style>
+  body { margin:0; background:#191919; color:#ddd; font:13px Arial,sans-serif; }
+  .fx-banner { background:#a60; color:#fff; padding:44px 8px 6px; text-align:center; font-weight:bold; }
+  .fx-banner button { margin:0 4px; }
+  .content-wrapper { width:784px; margin:0 auto; background:#222; min-height:1400px; }
+  body.w386 .content-wrapper { width:386px; }
+  ul { list-style:none; margin:0; padding:0; }
+  ul.items-cont > li { border-bottom:1px solid #333; background:#2b2b2b; }
+  .title-wrap { display:flex; justify-content:space-between; align-items:center; height:35px; padding:0 8px; box-sizing:border-box; cursor:pointer; }
+  .actions-wrap { display:flex; gap:4px; padding:0 8px 4px; }
+  .actions-wrap button { width:96px; height:34px; background:#444; color:#ddd; border:1px solid #555; }
+  body.w386 ul.items-cont > li:not(.fx-expanded) .actions-wrap { display:none; }
+  body:not(.w386) .title-wrap { float:left; width:50%; }
+  body:not(.w386) .actions-wrap { justify-content:flex-end; height:35px; align-items:center; padding:0 8px; }
+  body:not(.w386) .cont-wrap { clear:both; }
+  .action-wrap.send-act { padding:8px; background:#333; min-height:150px; box-sizing:border-box; }
+  .action-wrap.send-act input { height:33px; box-sizing:border-box; }
+  .user-id { width:247px; } .amount { width:101px; }
+  .msg-active p { margin:4px 0; }
+  .next-act, .close-act { color:#9cf; font-size:11px; margin-right:8px; cursor:pointer; text-decoration:underline; }
+</style>
+</head>
+<body class="w386">
+<div class="fx-banner">LOCAL FIXTURE, not torn.com.
+  Width: <button onclick="setW(386)">386</button><button onclick="setW(784)">784</button>
+  <button onclick="__fixture.reset()">Close all boxes</button>
+</div>
+<div class="content-wrapper">
+  <ul class="items-cont current-cont" id="flowers-items"></ul>
+</div>
+<script>
+  const ITEMS = [
+    [263, "Bunch of Flowers", 99],
+    [617, "Bottle of Christmas Cocktail", 12],
+    [260, "Dahlia", 5],
+    [272, "Edelweiss", 1],
+    [394, "Brick", 40],
+  ];
+  const list = document.getElementById("flowers-items");
+  function setW(w) { document.body.classList.toggle("w386", w === 386); dispatchEvent(new Event("resize")); }
+  function row(id) { return list.querySelector(`li[data-item="${id}"]`); }
+
+  for (const [id, name, qty] of ITEMS) {
+    const li = document.createElement("li");
+    li.dataset.item = id; li.dataset.category = "Flower"; li.dataset.sort = name; li.dataset.qty = qty;
+    li.innerHTML = `
+      <div class="title-wrap"><span class="name">${name}</span><span class="qty">x${qty}</span></div>
+      <ul class="actions-wrap">
+        <li data-action="use"><button>Use</button></li>
+        <li class="send" data-action="send" data-id="${id}" data-name="${name}"><button class="option-send" aria-label="Send ${name}">Send</button></li>
+        <li data-action="equip"><button>Equip</button></li>
+        <li data-action="trash"><button>Trash</button></li>
+      </ul>
+      <div class="cont-wrap"></div>`;
+    list.append(li);
+  }
+
+  // Torn-like behaviour, for the fixture's own buttons (driven by hand).
+  list.addEventListener("click", (e) => {
+    const li = e.target.closest("li[data-item]");
+    if (!li) return;
+    if (e.target.closest(".title-wrap")) li.classList.toggle("fx-expanded");
+    if (e.target.closest("button.option-send")) openForm(li);
+    if (e.target.closest("input.torn-btn")) { e.preventDefault(); confirmForm(li); }
+    if (e.target.closest("a.action-message")) li.querySelector("input[name=tag]").type = "text";
+    if (e.target.closest("a.next-act")) success(li);
+    if (e.target.closest("a.close-act") || e.target.closest("button.close-icon")) close(li);
+  });
+
+  function name(li) { return li.dataset.sort; }
+  function openForm(li) {
+    li.querySelector(".cont-wrap").innerHTML = `
+      <div class="action-wrap send-act">
+        <button class="close-icon" style="float:right">x</button>
+        <h5 id="wai-action-desc">Who would you like to send your <span class="bold">${name(li)}</span> to?</h5>
+        <form method="post">
+          <a class="action-message">Add message</a>
+          <input class="message" name="tag" type="hidden" maxlength="200" value="">
+          <div><input id="ac-search-0" class="user-id ac-search" name="userID" placeholder="User ID">
+          <input class="amount input-money" value="1" data-max="${li.querySelector(".qty").textContent.slice(1)}">
+          <input class="amount" type="hidden" name="amount" value="1">
+          <input type="hidden" name="itemID" value="${li.dataset.item}"></div>
+          <div class="btn-wrap"><input class="torn-btn" type="submit" value="SEND"></div>
+        </form>
+      </div>`;
+  }
+  function confirmForm(li) {
+    const id = li.querySelector("input[name=userID]").value || "2345678";
+    li.querySelector(".cont-wrap").innerHTML = `
+      <div class="action-wrap send-act msg-active">
+        <form method="post" data-confirm="1">
+          <p>Are you sure you want to send a <b>${name(li)}</b> to <b>Xx_LongPlayerName_xX</b> with the message: Happy holidays!?</p>
+          <input type="hidden" name="XID" value="987654321"><input type="hidden" name="userID" value="${id}">
+          <input type="hidden" name="tag" value="Happy holidays!"><input type="hidden" name="amount" value="1">
+          <a class="close-act">Close</a><a class="next-act">Yes</a>
+        </form>
+      </div>`;
+  }
+  function success(li) {
+    const q = li.querySelector(".qty");
+    q.textContent = "x" + Math.max(0, +q.textContent.slice(1) - 1);
+    li.querySelector(".cont-wrap").innerHTML = `
+      <div class="action-wrap send-act msg-active">
+        <p>You sent a <b>${name(li)}</b> to <a>Xx_LongPlayerName_xX</a> with the message: Happy holidays!</p>
+        <a class="close-act refresh-act">Close</a>
+      </div>`;
+  }
+  function close(li) { li.querySelector(".cont-wrap").innerHTML = ""; }
+
+  // Hook for the prototype's stub Tap. Exists only on this fixture page.
+  window.__fixture = {
+    advance(itemId, step, total) {
+      const li = row(itemId);
+      if (!li) return;
+      if (step === 0) { li.classList.add("fx-expanded"); openForm(li); }
+      else if (step === 1) li.querySelector("input[name=userID]").value = "2345678";
+      else if (step === total - 2) confirmForm(li);
+      else if (step === total - 1) success(li);
+      else if (step === 2) li.querySelector("input[name=tag]").type = "text";
+      else if (step === 3) li.querySelector("input[name=tag]").value = "Happy holidays!";
+    },
+    reset() { list.querySelectorAll(".cont-wrap").forEach((c) => (c.innerHTML = "")); list.querySelectorAll(".fx-expanded").forEach((l) => l.classList.remove("fx-expanded")); },
+  };
+</script>
+<script src="bulk_send_ui.PROTOTYPE.user.js"></script>
+</body>
+</html>
