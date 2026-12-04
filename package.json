@@ -1,0 +1,12 @@
+{
+  "name": "torn_scripts",
+  "private": true,
+  "description": "Userscripts for torn.com",
+  "license": "MIT",
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^26.0.0"
+  }
+}
