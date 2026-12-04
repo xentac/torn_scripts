@@ -25,5 +25,5 @@ The optional text that goes with every Send. One Message is shared by all Recipi
 _Avoid_: Note, comment
 
 **Tap**:
-One press of the script's button by the player. Each Tap does exactly one action that Torn can see.
+One press of the script's button by the player. Each Tap does exactly one interaction with Torn's page: one click, or filling one field.
 _Avoid_: Click (for the script's button), step
