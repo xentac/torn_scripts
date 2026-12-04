@@ -13,7 +13,7 @@ A player who will get an item from a Send, identified by player ID.
 _Avoid_: Target, user, receiver
 
 **Recipient list**:
-The ordered list of Recipients that the script rotates through, with one Send per Recipient. At the end of the list, the script starts again from the top.
+The ordered list of Recipients that the script rotates through, with one Send per entry. The same Recipient can appear more than once. At the end of the list, the script starts again from the top.
 _Avoid_: Queue, roster
 
 **Sending item**:
