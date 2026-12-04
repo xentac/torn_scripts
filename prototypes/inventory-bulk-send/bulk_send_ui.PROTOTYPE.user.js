@@ -36,6 +36,7 @@
     { key: "B", name: "In Send box" },
     { key: "C", name: "Fixed bar" },
     { key: "D", name: "Top of Send box" },
+    { key: "E", name: "Pops up, fixed, ×" },
   ];
   // Fake data for the labels. 7-digit IDs and a long name show the worst case.
   const RECIPIENTS = [2345678, 3456789, 1234567];
@@ -212,6 +213,37 @@
     }
   }
 
+  // ---------- Variant E: appears when the player opens a Send form by hand,
+  // then stays fixed at the bottom of the screen until the player taps ×.
+  function renderE() {
+    const boxes = [...document.querySelectorAll("ul.items-cont li[data-item] div.action-wrap.send-act")];
+    if (!boxes.length) state.bStopped = false;
+    if (!state.item && boxes.length === 1 && !state.bStopped) {
+      const li = boxes[0].closest("li[data-item]");
+      state.item = { id: li.getAttribute("data-item"), name: rowName(li) };
+      state.step = 1; // the player already opened the form by hand
+    }
+    if (!state.item) return; // nothing on screen until a Send starts
+    const bar = mk("div", "bsp-injected bsp-e");
+    const wrap = document.querySelector(".content-wrapper");
+    if (wrap) {
+      const r = wrap.getBoundingClientRect();
+      bar.style.left = r.left + "px";
+      bar.style.width = r.width + "px";
+    }
+    const id = RECIPIENTS[state.rot % RECIPIENTS.length];
+    const info = mk("div", "bsp-info",
+      `${state.item.name} · Recipient ${(state.rot % RECIPIENTS.length) + 1}/${RECIPIENTS.length}: ${id}`);
+    const x = guard(mk("button", "bsp-x", "×"), stopPick);
+    x.type = "button";
+    x.setAttribute("aria-label", "Stop bulk send");
+    const top = mk("div", "bsp-e-top");
+    top.append(info, x);
+    bar.append(top, tapButton("bsp-full bsp-compact"));
+    document.body.append(bar);
+    document.body.classList.add("bsp-e-pad");
+  }
+
   // ---------- Variant C: fixed bar with an item dropdown
   function renderC() {
     const bar = mk("div", "bsp-injected bsp-c");
@@ -290,10 +322,11 @@
   function render() {
     rendering = true;
     clear();
-    document.body.classList.remove("bsp-c-pad");
+    document.body.classList.remove("bsp-c-pad", "bsp-e-pad");
     if (state.variant === "A") renderA();
     if (state.variant === "B") renderB(false);
     if (state.variant === "D") renderB(true);
+    if (state.variant === "E") renderE();
     if (state.variant === "C") renderC();
     renderSwitcher();
     // Drop the mutations that this render caused.
@@ -320,7 +353,7 @@
     if (e.key === "ArrowLeft") cycle(-1);
     if (e.key === "ArrowRight") cycle(1);
   });
-  window.addEventListener("resize", () => state.variant === "C" && render());
+  window.addEventListener("resize", () => (state.variant === "C" || state.variant === "E") && render());
 
   const css = document.createElement("style");
   css.textContent = `
@@ -348,6 +381,14 @@
     .bsp-c-top { display:flex; gap:6px; align-items:center; margin-bottom:4px; }
     .bsp-select { flex:1; min-width:0; min-height:30px; font-size:13px; }
     .bsp-info { font:12px Arial,sans-serif; color:#ccc; white-space:nowrap; }
+    .bsp-e { position:fixed; bottom:0; left:0; width:100%; z-index:99998; box-sizing:border-box;
+      padding:4px 6px 6px; background:#1b1b1b; border-top:2px solid #6a6; box-shadow:0 -2px 8px #000; }
+    .bsp-e .bsp-tap { min-height:36px; }
+    .bsp-e-top { display:flex; align-items:center; gap:6px; margin-bottom:3px; }
+    .bsp-e-top .bsp-info { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; }
+    .bsp-x { width:30px; height:26px; font:bold 18px/1 Arial,sans-serif; color:#fff; background:#444;
+      border:1px solid #888; border-radius:4px; cursor:pointer; }
+    body.bsp-e-pad { padding-bottom:80px !important; }
     body.bsp-c-pad { padding-bottom:110px !important; }
     .bsp-switch { position:fixed; top:4px; left:50%; transform:translateX(-50%); z-index:99999;
       display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:4px; max-width:96vw;
