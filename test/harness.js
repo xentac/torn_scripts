@@ -44,7 +44,18 @@ function rowHtml({ id, name, qty }) {
 // request at once, inside the click, the way Torn does: "Add message" shows
 // the field, Close on an error box hides it, and Close on the last item
 // removes the row.
-function page({ recipients, message, storage, items = DEFAULT_ITEMS, instant = false } = {}) {
+// `period` is the saved Send period in seconds. It is "0" unless the test
+// gives one, so that other tests do not wait. With null, nothing is saved.
+// With `clock: true`, Date.now() is fake and moves only with `advance`.
+function page({
+  recipients,
+  message,
+  storage,
+  items = DEFAULT_ITEMS,
+  instant = false,
+  period = storage ? undefined : "0",
+  clock = false,
+} = {}) {
   const errors = [];
   const vc = new VirtualConsole();
   vc.on("jsdomError", (e) => errors.push(e));
@@ -77,6 +88,10 @@ function page({ recipients, message, storage, items = DEFAULT_ITEMS, instant = f
     window.localStorage.setItem(STORE + "recipients", JSON.stringify(recipients));
   }
   if (message != null) window.localStorage.setItem(STORE + "message", message);
+  if (period != null) window.localStorage.setItem(STORE + "period", String(period));
+
+  let now = 1_000_000;
+  if (clock) window.Date.now = () => now;
 
   if (instant) {
     doc.addEventListener("click", (e) => {
@@ -128,6 +143,20 @@ function page({ recipients, message, storage, items = DEFAULT_ITEMS, instant = f
       if (!isScriptUi(el)) out.set(el, el.value);
     }
     return out;
+  }
+
+  // With the fake clock, timers of 1 ms or more wait for `advance`.
+  const timers = new Set();
+  if (clock) {
+    const realSet = window.setTimeout.bind(window);
+    const realClear = window.clearTimeout.bind(window);
+    window.setTimeout = (fn, ms = 0) => {
+      if (!(ms >= 1)) return realSet(fn, ms);
+      const t = { fn, at: now + ms };
+      timers.add(t);
+      return t;
+    };
+    window.clearTimeout = (t) => (timers.has(t) ? timers.delete(t) : realClear(t));
   }
 
   window.eval(SCRIPT);
@@ -292,6 +321,20 @@ function page({ recipients, message, storage, items = DEFAULT_ITEMS, instant = f
     },
   };
 
+  // Move the fake clock, then let the script's timers run.
+  async function advance(ms) {
+    now += ms;
+    await new Promise((r) => setTimeout(r, 0));
+    const due = [];
+    for (const t of timers) if (t.at <= now) due.push(t);
+    for (const t of due) {
+      timers.delete(t);
+      t.fn();
+    }
+    await flush();
+    failOnErrors();
+  }
+
   function savedRecipients() {
     return JSON.parse(window.localStorage.getItem(STORE + "recipients") || "null");
   }
@@ -313,6 +356,7 @@ function page({ recipients, message, storage, items = DEFAULT_ITEMS, instant = f
     tap,
     clickLink,
     flush,
+    advance,
     torn,
     ui,
     label: ui.label,

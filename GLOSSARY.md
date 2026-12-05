@@ -28,6 +28,14 @@ _Avoid_: Note, comment
 Torn's answer that a Send cannot happen. Nothing is sent.
 _Avoid_: Failure, error, rejection
 
+**Lost Send**:
+A Send that Torn reports as sent, but that Torn later undoes, so the item comes back to the player.
+_Avoid_: Rollback, failure, dropped
+
+**Send period**:
+The shortest time that the script allows between two Yes clicks that it does. The player sets it.
+_Avoid_: Delay, cooldown, throttle, gap
+
 **Tap**:
 One press of the script's button by the player. Each Tap does exactly one interaction with Torn's page: one click, or filling one field.
 _Avoid_: Click (for the script's button), step

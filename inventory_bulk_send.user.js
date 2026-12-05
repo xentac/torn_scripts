@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Inventory Bulk Send
 // @namespace    xentac
-// @version      0.1.0
+// @version      0.2.0
 // @description  Send one item each to a list of players. Every Tap on the button does exactly one click or one field fill on Torn's Send form.
 // @author       xentac [3354782]
 // @license      MIT
@@ -25,7 +25,10 @@
     stopped: false, // Stop was tapped; hide until the Send box closes
     emptied: false, // drops emptied the Recipient list
     panelOpen: false,
+    lastYes: null, // when the script last clicked Yes (memory only)
   };
+
+  let tick = null; // the timer that updates the Send period countdown
 
   function loadRecipients() {
     try {
@@ -62,6 +65,25 @@
 
   function loadMessage() {
     return localStorage.getItem(STORE + "message") || "";
+  }
+
+  // The Send period in seconds. Unset or bad means the default, 5.
+  function loadPeriod() {
+    const v = localStorage.getItem(STORE + "period");
+    const n = v == null ? NaN : Number(v);
+    return Number.isFinite(n) && n >= 0 ? n : 5;
+  }
+
+  // A Send period from the panel, or null if it is not 0 or more.
+  function parsePeriod(text) {
+    const t = text.trim();
+    return /^(\d+\.?\d*|\.\d+)$/.test(t) ? Number(t) : null;
+  }
+
+  // Milliseconds left in the Send period, or 0.
+  function periodLeft() {
+    if (state.lastYes == null) return 0;
+    return Math.max(0, loadPeriod() * 1000 - (Date.now() - state.lastYes));
   }
 
   function currentRecipient(list) {
@@ -256,7 +278,12 @@
       const yes = one(f, "a.next-act", "the Yes link");
       if (yes.textContent.trim() !== "Yes") halt("the Yes link is not Yes");
       const player = names[1] ? names[1].textContent.trim() : "?";
-      return { label: `Confirm: ${name} to ${player} [${rec}]`, click: yes, pending: rec };
+      const label = `Confirm: ${name} to ${player} [${rec}]`;
+      // In the Send period, the step is still Confirm (see the wait in
+      // render), but it shows the countdown and does nothing.
+      const left = periodLeft();
+      if (left > 0) return { label: `Wait ${Math.ceil(left / 1000)}s: Confirm`, step: label, wait: left };
+      return { label, click: yes, pending: rec, yes: true };
     }
 
     const form = one(box, "form[method=post]:not([data-confirm])", "the Send form");
@@ -318,6 +345,7 @@
     placeholder: "One per line: 123, Name [123], or a profile link",
   });
   const messageBox = mk("input", { type: "text", class: "bsx-message", placeholder: "Message (optional)" });
+  const periodBox = mk("input", { type: "text", inputmode: "decimal", class: "bsx-period" });
   const countLine = mk("div", { class: "bsx-count" });
   const errorLine = mk("div", { class: "bsx-error" });
   const saveButton = mk("button", { type: "button", class: "bsx-save" }, "Save");
@@ -329,6 +357,8 @@
     recipientsBox,
     mk("label", {}, "Message"),
     messageBox,
+    mk("label", {}, "Seconds between Sends"),
+    periodBox,
     countLine,
     errorLine,
     panelButtons,
@@ -340,6 +370,7 @@
     const list = loadRecipients();
     recipientsBox.value = list.join("\n");
     messageBox.value = loadMessage();
+    periodBox.value = String(loadPeriod());
     countLine.textContent = `${list.length} Recipients`;
     errorLine.textContent = "";
     state.panelOpen = true;
@@ -365,8 +396,14 @@
       errorLine.textContent = `Not saved. Bad ${bad.length > 1 ? "lines" : "line"}: ${bad.join(", ")}`;
       return;
     }
+    const period = parsePeriod(periodBox.value);
+    if (period == null) {
+      errorLine.textContent = "Not saved. Seconds between Sends must be a number, 0 or more";
+      return;
+    }
     saveRecipients(ids);
     localStorage.setItem(STORE + "message", messageBox.value.trim());
+    localStorage.setItem(STORE + "period", String(period));
     state.rot = 0;
     state.emptied = false;
     state.panelOpen = false;
@@ -423,6 +460,7 @@
       if (d.click) {
         state.waiting = d.label;
         if (d.pending != null) state.pending = d.pending;
+        if (d.yes) state.lastYes = Date.now();
         d.click.click();
       }
       if (d.after) d.after();
@@ -501,8 +539,15 @@
         state.dropped = null; // the error box is closed
       }
       const d = decide();
+      clearTimeout(tick);
+      tick = null;
+      if (d.wait) {
+        // Render again when the shown number of seconds goes down.
+        const ms = d.wait - (Math.ceil(d.wait / 1000) - 1) * 1000;
+        tick = setTimeout(render, ms);
+      }
       // Wait until the page leads to another step than the one clicked.
-      if (state.halt || d.label !== state.waiting) state.waiting = null;
+      if (state.halt || (d.step || d.label) !== state.waiting) state.waiting = null;
       if (state.waiting) {
         button.textContent = "Waiting…";
         button.disabled = true;
@@ -511,7 +556,8 @@
         button.disabled = false;
       } else {
         button.textContent = d.label;
-        button.disabled = false;
+        // In the Send period, Taps do nothing.
+        button.disabled = !!d.wait;
       }
       const busy = sendInProgress();
       listLink.hidden = busy;

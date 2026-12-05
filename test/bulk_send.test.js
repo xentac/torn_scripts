@@ -737,3 +737,197 @@ test("collapsing the row stops the bulk send and hides everything", async () => 
   assert.equal(p.label(), "Fill ID [2222]");
   assert.equal(panel(p), null);
 });
+
+// ---------- Send period
+
+const CONFIRM_1111 = "Confirm: Bunch of Flowers to Alice [1111]";
+const CONFIRM_2222 = "Confirm: Bunch of Flowers to Alice [2222]";
+
+test("the default Send period is 5 seconds, counts down, and Taps do nothing until it ends", async () => {
+  const p = page({ recipients: [1111, 2222], period: null, clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 5s: Confirm");
+  assert.equal(p.ui.button().disabled, true);
+  assert.equal(await p.tap(), null);
+  await p.advance(1000);
+  assert.equal(p.label(), "Wait 4s: Confirm");
+  assert.equal(await p.tap(), null);
+  await p.advance(3999);
+  assert.equal(p.label(), "Wait 1s: Confirm");
+  await p.advance(1);
+  assert.equal(p.label(), CONFIRM_2222);
+  assert.equal(p.ui.button().disabled, false);
+  const done = await p.tap();
+  assert.equal(done.click, p.within(FLOWERS, "a.next-act"));
+});
+
+test("the steps before Yes go on during the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  assert.equal(p.label(), "Open Send: Bunch of Flowers");
+  assert.ok((await p.tap()).click); // Open
+  await p.torn.openForm(FLOWERS);
+  assert.equal((await p.tap()).value, "2222"); // Fill ID
+  assert.ok((await p.tap()).click); // SEND
+  await p.torn.confirm(FLOWERS, { userID: "2222" });
+  assert.equal(p.label(), "Wait 5s: Confirm");
+});
+
+test("the countdown rounds up to whole seconds", async () => {
+  const p = page({ recipients: [1111, 2222], period: "2.5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 3s: Confirm");
+  await p.advance(500);
+  assert.equal(p.label(), "Wait 2s: Confirm");
+  await p.advance(1999);
+  assert.equal(p.label(), "Wait 1s: Confirm");
+  await p.advance(1);
+  assert.equal(p.label(), CONFIRM_2222);
+});
+
+test("the countdown updates without any change on Torn's page", async () => {
+  const p = page({ recipients: [1111, 2222], period: "0.05" });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 1s: Confirm");
+  await new Promise((r) => setTimeout(r, 120));
+  assert.equal(p.label(), CONFIRM_2222);
+});
+
+test("a Send period of 0 does not wait", async () => {
+  const p = page({ recipients: [1111, 2222], period: "0", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), CONFIRM_2222);
+});
+
+test("the Send period starts at the Yes click, so the time Torn takes to answer counts", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await toConfirm(p, 1111);
+  await p.tap(); // Yes
+  await p.advance(3000);
+  await p.torn.success(FLOWERS);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 2s: Confirm");
+});
+
+test("a Yes that gets a Refusal also starts the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await toConfirm(p, 1111);
+  await p.tap(); // Yes
+  await p.torn.refuse(FLOWERS);
+  await p.tap(); // Close
+  await p.torn.hideBox(FLOWERS);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 5s: Confirm");
+});
+
+test("a Yes that the player clicks by hand does not start the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await p.tap(); // Fill ID
+  await p.tap(); // SEND
+  await p.torn.confirm(FLOWERS, { userID: "1111" });
+  p.within(FLOWERS, "a.next-act").click();
+  await p.torn.success(FLOWERS);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), CONFIRM_2222);
+});
+
+test("Stop and a change of item keep the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await p.clickLink("Stop");
+  await p.torn.closeBox(FLOWERS);
+  await p.torn.openForm(DAHLIA);
+  await toConfirm(p, 2222, DAHLIA);
+  assert.equal(p.label(), "Wait 5s: Confirm");
+});
+
+test("a reload resets the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  const again = page({ storage: p.storageDump(), clock: true });
+  await again.torn.openForm(FLOWERS);
+  await toConfirm(again, 1111);
+  assert.equal(again.label(), CONFIRM_1111);
+});
+
+test("a halt before Yes shows in the Send period, not the countdown", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await p.tap(); // Open
+  await p.torn.openForm(FLOWERS);
+  await p.tap(); // Fill ID
+  await p.tap(); // SEND
+  await p.torn.confirm(FLOWERS, { userID: "2222", amount: "2" });
+  assert.equal(p.label(), "Halted: the confirm amount is not 1");
+});
+
+function periodField(p) {
+  return p.ui.panel().querySelector("input.bsx-period");
+}
+
+test("the panel shows the Send period, 5 by default, and Save keeps a new one", async () => {
+  const p = page({ recipients: [1111], period: null });
+  await p.torn.openForm(FLOWERS);
+  await p.clickLink("List");
+  assert.match(panel(p).text, /Seconds between Sends/);
+  assert.equal(periodField(p).value, "5");
+  periodField(p).value = " 2.5 ";
+  await panel(p).save();
+  assert.equal(panel(p), null);
+  assert.equal(p.storageDump()["xentac-bulk-send:period"], "2.5");
+  await p.clickLink("List");
+  assert.equal(periodField(p).value, "2.5");
+});
+
+test("Save takes a Send period of 0", async () => {
+  const p = page({ recipients: [1111], period: null });
+  await p.torn.openForm(FLOWERS);
+  await p.clickLink("List");
+  periodField(p).value = "0";
+  await panel(p).save();
+  assert.equal(p.storageDump()["xentac-bulk-send:period"], "0");
+});
+
+for (const bad of ["", "-1", "abc", "5s", "1e3"]) {
+  test(`Save refuses the Send period ${JSON.stringify(bad)} and keeps everything`, async () => {
+    const p = page({ recipients: [1111], message: "hi", period: "3" });
+    await p.torn.openForm(FLOWERS);
+    await p.clickLink("List");
+    panel(p).recipients.value = "2222";
+    periodField(p).value = bad;
+    await panel(p).save();
+    assert.ok(panel(p));
+    assert.match(panel(p).text, /Not saved\. Seconds between Sends/);
+    assert.deepEqual(p.savedRecipients(), [1111]);
+    assert.equal(p.storageDump()["xentac-bulk-send:period"], "3");
+  });
+}
+
+test("after Yes, the button waits for Torn's answer even when the Send period ends first", async () => {
+  const p = page({ recipients: [1111, 2222], period: "1", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await toConfirm(p, 1111);
+  await p.tap(); // Yes
+  assert.equal(p.label(), "Waiting…");
+  assert.equal(p.ui.button().disabled, true);
+  await p.advance(2000);
+  assert.equal(p.label(), "Waiting…");
+  assert.equal(await p.tap(), null);
+  await p.torn.success(FLOWERS);
+  assert.equal(p.label(), "Open Send: Bunch of Flowers");
+});
