@@ -200,9 +200,32 @@ function page({
   async function tap() {
     const b = ui.button();
     assert.ok(b && b.isConnected, "the script button is on the page");
+    return interaction(() => b.click());
+  }
+
+  // One keydown on the element with focus: the Tap key, unless `init` says
+  // otherwise. Returns the same as `tap`.
+  async function press(init = {}) {
+    return interaction(() => keydown(init));
+  }
+
+  function keydown(init = {}) {
+    const e = new window.KeyboardEvent("keydown", {
+      code: "Backquote",
+      key: "`",
+      bubbles: true,
+      cancelable: true,
+      composed: true,
+      ...init,
+    });
+    doc.activeElement.dispatchEvent(e);
+    return e;
+  }
+
+  async function interaction(act) {
     const before = fieldValues();
     clicks = [];
-    b.click();
+    act();
     const after = fieldValues();
     const fills = [];
     for (const [el, v] of after) {
@@ -354,6 +377,8 @@ function page({
     window,
     doc,
     tap,
+    press,
+    keydown,
     clickLink,
     flush,
     advance,

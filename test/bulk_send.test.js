@@ -931,3 +931,134 @@ test("after Yes, the button waits for Torn's answer even when the Send period en
   await p.torn.success(FLOWERS);
   assert.equal(p.label(), "Open Send: Bunch of Flowers");
 });
+
+// ---------- Tap key
+
+test("the Tap key does a whole Send, one interaction for each press", async () => {
+  const p = page({ recipients: [1111, 2222] });
+  await p.torn.openForm(FLOWERS);
+  assert.equal((await p.press()).value, "1111"); // Fill ID
+  assert.equal((await p.press()).click, p.within(FLOWERS, "input.torn-btn[type=submit]"));
+  await p.torn.confirm(FLOWERS, { userID: "1111" });
+  assert.equal((await p.press()).click, p.within(FLOWERS, "a.next-act"));
+  await p.torn.success(FLOWERS);
+  assert.equal((await p.press()).click, p.within(FLOWERS, "button.option-send"));
+  await p.torn.openForm(FLOWERS);
+  assert.equal(p.label(), "Fill ID [2222]");
+});
+
+test("the Tap key goes by position, so a layout with a dead key there works", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  assert.equal((await p.press({ key: "Dead" })).value, "1111");
+});
+
+test("other keys do nothing", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  assert.equal(await p.press({ code: "Enter", key: "Enter" }), null);
+  assert.equal(await p.press({ code: "Digit1", key: "1" }), null);
+  assert.equal(p.label(), "Fill ID [1111]");
+});
+
+test("holding the Tap key down is one Tap", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  assert.ok(await p.press());
+  assert.equal(await p.press({ repeat: true }), null);
+  assert.equal(p.label(), "SEND to [1111]");
+});
+
+for (const mod of ["ctrlKey", "altKey", "metaKey", "shiftKey"]) {
+  test(`the Tap key with ${mod} does nothing`, async () => {
+    const p = page({ recipients: [1111] });
+    await p.torn.openForm(FLOWERS);
+    assert.equal(await p.press({ [mod]: true }), null);
+    assert.equal(p.label(), "Fill ID [1111]");
+  });
+}
+
+test("the Tap key types as normal while any field has focus", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  p.q(".content-wrapper").insertAdjacentHTML(
+    "beforeend",
+    `<textarea id="chat"></textarea><select id="pick"></select>
+     <div id="rich" contenteditable="true" tabindex="0"><b id="inner" tabindex="0">x</b></div>`,
+  );
+  const fields = [
+    p.within(FLOWERS, "input[name=userID]"),
+    p.q("#chat"),
+    p.q("#pick"),
+    p.q("#rich"),
+    p.q("#inner"),
+  ];
+  for (const el of fields) {
+    el.focus();
+    assert.equal(p.doc.activeElement, el);
+    assert.equal(p.keydown().defaultPrevented, false);
+    assert.equal(await p.press(), null);
+    assert.equal(p.label(), "Fill ID [1111]");
+  }
+  p.doc.activeElement.blur();
+  assert.equal((await p.press()).value, "1111");
+});
+
+test("the Tap key types as normal in the List panel", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  await p.clickLink("List");
+  panel(p).message.focus();
+  assert.equal(p.keydown().defaultPrevented, false);
+  assert.equal(await p.press(), null);
+  assert.ok(panel(p));
+});
+
+test("the Tap key does nothing while the button is not on the page", async () => {
+  const p = page({ recipients: [1111] });
+  assert.equal(p.keydown().defaultPrevented, false);
+  await p.torn.openForm(FLOWERS);
+  await p.clickLink("Stop");
+  assert.equal(await p.press(), null);
+  assert.equal(p.within(FLOWERS, "input[name=userID]").value, "");
+});
+
+test("the Tap key does nothing while the button waits for Torn", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  await p.press(); // Fill ID
+  await p.press(); // SEND
+  assert.equal(p.label(), "Waiting…");
+  assert.equal(await p.press(), null);
+});
+
+test("the Tap key does nothing during the Send period", async () => {
+  const p = page({ recipients: [1111, 2222], period: "5", clock: true });
+  await p.torn.openForm(FLOWERS);
+  await sendOne(p, 1111);
+  await toConfirm(p, 2222);
+  assert.equal(p.label(), "Wait 5s: Confirm");
+  assert.equal(await p.press(), null);
+  await p.advance(5000);
+  assert.equal((await p.press()).click, p.within(FLOWERS, "a.next-act"));
+});
+
+test("the press that clears a halt does nothing on Torn", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  p.within(FLOWERS, "input[name=userID]").value = "99";
+  assert.equal(await p.press(), null);
+  assert.match(p.label(), /^Halted: /);
+  assert.equal(await p.press(), null);
+});
+
+test("holding Enter on the focused button is one Tap", async () => {
+  const p = page({ recipients: [1111] });
+  await p.torn.openForm(FLOWERS);
+  p.ui.button().focus();
+  // The browser clicks a focused button on each Enter keydown that is not
+  // cancelled, repeats too.
+  const enter = { code: "Enter", key: "Enter" };
+  assert.equal(p.keydown(enter).defaultPrevented, false);
+  assert.equal(p.keydown({ ...enter, repeat: true }).defaultPrevented, true);
+});

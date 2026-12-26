@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Inventory Bulk Send
 // @namespace    xentac
-// @version      0.2.0
+// @version      0.3.0
 // @description  Send one item each to a list of players. Every Tap on the button does exactly one click or one field fill on Torn's Send form.
 // @author       xentac [3354782]
 // @license      MIT
@@ -329,7 +329,7 @@
   }
 
   const holder = mk("div", { "data-bsx": "holder", class: "bsx-holder" });
-  const button = mk("button", { "data-bsx": "tap", type: "button", class: "bsx-tap" });
+  const button = mk("button", { "data-bsx": "tap", type: "button", class: "bsx-tap", title: "Key: `" });
   const links = mk("span", { class: "bsx-links" });
   const stopLink = mk("a", { href: "#", class: "bsx-link" }, "Stop");
   const listLink = mk("a", { href: "#", class: "bsx-link" }, "List");
@@ -441,6 +441,25 @@
   button.addEventListener("click", (e) => {
     e.preventDefault();
     onTap();
+  });
+  // A held Enter clicks a focused button again and again. One press is one Tap.
+  button.addEventListener("keydown", (e) => {
+    if (e.repeat && e.key === "Enter") e.preventDefault();
+  });
+
+  // The Tap key is the key left of 1. It works on the whole page, because
+  // the button loses focus each time Torn replaces the Send box. It goes
+  // through the button, so a disabled button ignores it. While a field has
+  // focus (chat, Torn's form, the List panel), the key only types.
+  const FIELDS = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+  document.addEventListener("keydown", (e) => {
+    if (e.code !== "Backquote" || e.repeat) return;
+    if (e.ctrlKey || e.altKey || e.metaKey || e.shiftKey) return;
+    const at = e.composedPath()[0];
+    if (at.closest && at.closest(FIELDS)) return;
+    if (!button.isConnected) return;
+    e.preventDefault();
+    button.click();
   });
 
   function onTap() {
@@ -586,6 +605,10 @@
     .bsx-tap { flex:1 1 0; min-width:0; min-height:30px; padding:4px 8px; box-sizing:border-box;
       font:bold 12px/1.3 Arial,sans-serif; color:#fff; background:#2a7d2a; border:1px solid #9f9;
       border-radius:5px; cursor:pointer; text-align:center; white-space:normal; overflow-wrap:anywhere; }
+    @media (hover:hover) and (pointer:fine) {
+      .bsx-tap::after { content:"\`"; display:inline-block; margin-left:8px; padding:0 4px; height:16px; font:bold 20px/24px monospace;
+        vertical-align:middle; border:1px solid currentColor; border-radius:3px; opacity:.7; }
+    }
     .bsx-tap:disabled { background:#555; border-color:#888; color:#ccc; cursor:default; }
     .bsx-links { display:flex; gap:6px; line-height:30px; }
     .bsx-link { font-size:12px; color:#9cf; cursor:pointer; text-decoration:underline; }

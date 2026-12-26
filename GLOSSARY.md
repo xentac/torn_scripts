@@ -37,5 +37,9 @@ The shortest time that the script allows between two Yes clicks that it does. Th
 _Avoid_: Delay, cooldown, throttle, gap
 
 **Tap**:
-One press of the script's button by the player. Each Tap does exactly one interaction with Torn's page: one click, or filling one field.
+One press of the script's button, or of the Tap key, by the player. Each Tap does exactly one interaction with Torn's page: one click, or filling one field.
 _Avoid_: Click (for the script's button), step
+
+**Tap key**:
+The keyboard key that does the same as the script's button: the backtick key, left of 1. It only types while a field has focus. Holding it down is one Tap.
+_Avoid_: Hotkey, shortcut
