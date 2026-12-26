@@ -791,12 +791,12 @@ test("the countdown rounds up to whole seconds", async () => {
 });
 
 test("the countdown updates without any change on Torn's page", async () => {
-  const p = page({ recipients: [1111, 2222], period: "0.05" });
+  const p = page({ recipients: [1111, 2222], period: "0.05", clock: true });
   await p.torn.openForm(FLOWERS);
   await sendOne(p, 1111);
   await toConfirm(p, 2222);
   assert.equal(p.label(), "Wait 1s: Confirm");
-  await new Promise((r) => setTimeout(r, 120));
+  await p.advance(50);
   assert.equal(p.label(), CONFIRM_2222);
 });
 
