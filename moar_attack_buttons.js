@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Moar Attack Buttons
 // @namespace    http://tampermonkey.net/
-// @version      0.2
+// @version      0.3
 // @description  Adds a button to each weapon for faster fight initiation
 // @author       xentac
 // @match        https://www.torn.com/page.php?sid=attack*
@@ -121,10 +121,12 @@
         return resolve(existing);
       }
 
+      let timer;
       const observer = new MutationObserver((_, obs) => {
         const el = document.querySelector(selector);
         if (el) {
           obs.disconnect();
+          clearTimeout(timer);
           resolve(el);
         }
       });
@@ -135,9 +137,8 @@
       });
 
       if (timeoutMs > 0) {
-        setTimeout(() => {
+        timer = setTimeout(() => {
           observer.disconnect();
-          log.debug(`Timeout waiting for element selector: '${selector}'`);
           resolve(null);
         }, timeoutMs);
       }
