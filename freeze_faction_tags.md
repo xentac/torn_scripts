@@ -23,8 +23,7 @@ turn the script off and reload.
 Yes, on pages with animated tags. On a test page with 100 tags, 20 of them
 animated, loading, scrolling, resizing, and redrawing the list all took less
 CPU with the script, in Chromium and Firefox. While the page was still, it used
-almost none. Pages without tags gain nothing, and take slightly more work to
-load.
+almost none. Pages without tags run about the same as before.
 
 ## Good to know
 
