@@ -1,5 +1,3 @@
-// jsdom neither loads nor draws images, so the tests say when an image has
-// loaded, and record what the script draws on each canvas.
 "use strict";
 
 const test = require("node:test");
@@ -13,252 +11,175 @@ const SCRIPT = fs.readFileSync(
   "utf8",
 );
 
+const LABEL = "data-xentac-faction-tag";
 const TAG_1 = "https://factiontags.torn.com/14821-13344.png";
 const TAG_2 = "https://factiontags.torn.com/35085-2713.png";
 const HONOR = "https://www.torn.com/images/honors/1/f.png";
 
-const row = (src = TAG_1) =>
-  `<a class="user faction gold" href="/factions.php?step=profile&amp;ID=1"><img src="${src}" alt="JFK" title="JFK" style="opacity:0.6"></a>`;
+const row = (src = TAG_1, alt = "JFK™") =>
+  `<a class="user faction gold" href="/factions.php?step=profile&amp;ID=1"><img src="${src}" alt="${alt}" title="${alt}" style="opacity:0.6"></a>`;
 
-// A page with one frozen tag.
-async function frozenPage(body = row()) {
-  const p = page(body);
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
-  assertFrozen(img);
-  return { p, img };
-}
-
-function page(body = "") {
-  const { window } = new JSDOM(`<!doctype html><body>${body}</body>`, {
+// A page with the script running. `early` rows are there before it starts.
+function page({ early = "", late = "" } = {}) {
+  const { window } = new JSDOM(`<!doctype html><body>${early}</body>`, {
     url: "https://www.torn.com/page.php?sid=UserList",
     runScripts: "outside-only",
-    pretendToBeVisual: true,
   });
   const doc = window.document;
-  const loaded = new WeakSet();
-  const image = window.HTMLImageElement.prototype;
-  Object.defineProperty(image, "complete", { get() { return loaded.has(this); } });
-  Object.defineProperty(image, "naturalWidth", { get() { return loaded.has(this) ? 40 : 0; } });
-  Object.defineProperty(image, "naturalHeight", { get() { return loaded.has(this) ? 20 : 0; } });
-  window.HTMLCanvasElement.prototype.getContext = function () {
-    return { drawImage: (img) => (this.drawn = img.src) };
-  };
-
+  window.eval(SCRIPT);
+  doc.body.insertAdjacentHTML("beforeend", late);
   return {
+    window,
     doc,
-    run: () => window.eval(SCRIPT),
-    markLoaded: (img) => loaded.add(img),
-    load(img) {
-      loaded.add(img);
-      img.dispatchEvent(new window.Event("load"));
-    },
-    fail(img) {
-      loaded.delete(img);
-      img.dispatchEvent(new window.Event("error"));
-    },
-    // Lets the observer run, then the frame it asked for.
-    settle: () => new Promise((r) => window.setTimeout(r, 50)),
-    resize(width) {
-      window.innerWidth = width;
-      window.dispatchEvent(new window.Event("resize"));
-    },
-    canvases: () => [...doc.querySelectorAll("canvas")],
+    link: doc.querySelector("a"),
+    img: doc.querySelector("img"),
+    settle: () => new Promise((resolve) => window.setTimeout(resolve, 0)),
   };
 }
 
-const hidden = (el) =>
-  el.ownerDocument.defaultView.getComputedStyle(el).display === "none";
-
-function assertFrozen(img, src = TAG_1) {
-  const canvas = img.nextSibling;
-  assert.equal(canvas?.tagName, "CANVAS");
-  assert.equal(canvas.drawn, src);
-  assert.ok(hidden(img));
-  assert.ok(!hidden(canvas));
+function assertText(link, text) {
+  const img = link.querySelector("img");
+  const { getComputedStyle } = link.ownerDocument.defaultView;
+  assert.equal(link.getAttribute(LABEL), text);
+  assert.equal(getComputedStyle(img).display, "none");
 }
 
-test("a tag that loads is replaced by a still copy inside its link", async () => {
-  const p = page(row());
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
-  assertFrozen(img);
-  const canvas = img.nextSibling;
-  assert.equal(canvas.parentNode.className, "user faction gold");
-  assert.equal(canvas.width, 40);
-  assert.equal(canvas.height, 20);
-  assert.equal(canvas.title, "JFK");
-  assert.equal(canvas.style.opacity, "0.6");
+function assertUntouched(link) {
+  const img = link.querySelector("img");
+  const { getComputedStyle } = link.ownerDocument.defaultView;
+  assert.ok(!link.hasAttribute(LABEL));
+  assert.notEqual(getComputedStyle(img).display, "none");
+}
+
+test("a tag on the page before the script starts becomes text", () => {
+  const { link } = page({ early: row() });
+  assertText(link, "JFK™");
 });
 
-test("a tag that loaded before the script started is frozen", async () => {
-  const p = page(row());
-  const img = p.doc.querySelector("img");
-  p.markLoaded(img);
-  p.run();
-  await p.settle();
-  assertFrozen(img);
+test("a tag that Torn adds later becomes text before the next paint", async () => {
+  const { link } = page({ late: `<ul><li>${row()}</li></ul>` });
+  await Promise.resolve(); // no timer and no frame in between
+  assertText(link, "JFK™");
 });
 
-test("a tag that loaded before Torn added its row is frozen", async () => {
-  const p = page();
-  p.run();
-  await p.settle(); // past the script's first look at the page
-  const div = p.doc.createElement("div");
-  div.innerHTML = row();
-  const img = div.querySelector("img");
-  p.markLoaded(img);
-  p.doc.body.append(div);
-  await p.settle();
-  assertFrozen(img);
-});
-
-test("other images stay as they are", async () => {
-  const p = page(row(HONOR));
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
-  assert.equal(p.canvases().length, 0);
-  assert.ok(!hidden(img));
-});
-
-test("an image reused for another tag shows the new tag", async () => {
-  const p = page(row());
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
+test("a tag image added to a link of its own becomes text", async () => {
+  const { doc, link, settle } = page({ late: '<a href="#"></a>' });
+  await settle();
+  const img = doc.createElement("img");
+  img.alt = "SOTA";
   img.src = TAG_2;
-  p.load(img);
-  await p.settle();
-  assertFrozen(img, TAG_2);
-  assert.equal(p.canvases().length, 1);
+  link.append(img);
+  await settle();
+  assertText(link, "SOTA");
 });
 
-for (const [name, change] of [
-  ["reused for something else", (p, img) => { img.src = HONOR; p.load(img); }],
-  ["whose next tag fails to load", (p, img) => { img.src = TAG_2; p.fail(img); }],
-]) {
-  test(`an image ${name} is shown again`, async () => {
-    const p = page(row());
-    p.run();
-    const img = p.doc.querySelector("img");
-    p.load(img);
-    await p.settle();
-    change(p, img);
-    await p.settle();
-    assert.equal(p.canvases().length, 0);
-    assert.ok(!hidden(img));
-  });
-}
-
-test("removing only the image removes its still copy", async () => {
-  const p = page(row());
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
-  img.remove();
-  await p.settle();
-  assert.equal(p.canvases().length, 0);
+test("a tag whose address and text come after the image becomes text", async () => {
+  const { link, img, settle } = page({ late: '<a href="#"><img></a>' });
+  await settle();
+  img.src = TAG_1;
+  await settle();
+  img.alt = "[X]";
+  await settle();
+  assertText(link, "[X]");
 });
 
-test("a copy of a frozen row gets its own still copy", async () => {
-  const p = page(row());
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
+test("other images, and tags without a text, stay images", async () => {
+  const p = page({ late: row(HONOR, "Honor") + row(TAG_1, "") });
   await p.settle();
-  const copy = p.doc.querySelector("a").cloneNode(true);
-  p.doc.body.append(copy);
-  p.load(copy.querySelector("img"));
-  await p.settle();
-  assertFrozen(copy.querySelector("img"));
-  assert.equal(p.canvases().length, 2);
+  p.doc.querySelectorAll("a").forEach(assertUntouched);
 });
 
-test("a new style on the image reaches its still copy", async () => {
-  const { p, img } = await frozenPage();
-  img.setAttribute("style", "opacity:1");
-  await p.settle();
-  assertFrozen(img);
-  assert.equal(img.nextSibling.style.opacity, "1");
+test("an image reused for another faction shows the new text", async () => {
+  const { link, img, settle } = page({ late: row() });
+  await settle();
+  img.src = TAG_2;
+  img.alt = "SOTA";
+  await settle();
+  assertText(link, "SOTA");
 });
 
-test("the still copy follows the page's styles", async () => {
-  const { p, img } = await frozenPage();
-  const width = () => img.nextSibling.style.width;
-  const css = p.doc.createElement("style");
-  css.textContent = "a.faction img { width: 48px }";
-  p.doc.head.append(css);
-  css.dispatchEvent(new p.doc.defaultView.Event("load"));
-  await p.settle();
-  assert.equal(width(), "48px");
-  css.textContent = "a.faction img { width: 24px }";
-  p.resize(400);
-  await p.settle();
-  assert.equal(width(), "24px");
-  assertFrozen(img);
-});
-
-test("the image keeps its own display style", async () => {
-  // Not frozenPage: jsdom lets an inline style win over !important.
-  const p = page(row().replace("opacity:0.6", "display:block"));
-  p.run();
-  const img = p.doc.querySelector("img");
-  p.load(img);
-  await p.settle();
-  assert.equal(img.nextSibling.style.display, "block");
-  img.remove();
-  await p.settle();
-  assert.equal(img.style.display, "block");
-  assert.ok(!img.hasAttribute("data-xentac-frozen-tag"));
-});
-
-test("an image reused while off the page shows its new picture", async () => {
-  const { p, img } = await frozenPage();
-  const link = img.parentNode;
-  link.remove();
-  await p.settle();
+test("an image reused for something else is shown again", async () => {
+  const { link, img, settle } = page({ late: row() });
+  await settle();
   img.src = HONOR;
-  await p.settle();
-  p.doc.body.append(link);
-  await p.settle();
-  assert.equal(p.canvases().length, 0);
-  assert.ok(!hidden(img));
+  await settle();
+  assertUntouched(link);
 });
 
-test("a copied row with another image shows that image at once", async () => {
-  const { p, img } = await frozenPage();
-  const copy = img.parentNode.cloneNode(true);
+test("a link that gets Torn's own text shows only that", async () => {
+  const { link, settle } = page({ late: row() });
+  await settle();
+  link.innerHTML = '<span class="factionName">JFK</span>';
+  await settle();
+  assert.ok(!link.hasAttribute(LABEL));
+});
+
+test("a row changed while off the page is right when it returns", async () => {
+  const { doc, link, img, settle } = page({ late: row() });
+  await settle();
+  link.remove();
+  await settle();
+  img.alt = "SOTA";
+  doc.body.append(link);
+  await settle();
+  assertText(link, "SOTA");
+  link.remove();
+  await settle();
+  img.src = HONOR;
+  doc.body.append(link);
+  await settle();
+  assertUntouched(link);
+});
+
+test("a copied row shows the text, also with another image", async () => {
+  const { doc, link, settle } = page({ late: row() });
+  await settle();
+  const same = link.cloneNode(true);
+  const other = link.cloneNode(true);
+  other.querySelector("img").alt = "SOTA";
+  doc.body.append(same, other);
+  await settle();
+  assertText(same, "JFK™");
+  assertText(other, "SOTA");
+});
+
+test("a copied list with an image that is no tag shows that image", async () => {
+  const { doc, settle } = page({ late: `<ul><li>${row()}</li></ul>` });
+  await settle();
+  const copy = doc.querySelector("ul").cloneNode(true);
   copy.querySelector("img").src = HONOR;
-  p.doc.body.append(copy);
-  await p.settle();
-  assert.ok(!hidden(copy.querySelector("img")));
-  assert.equal(p.canvases().length, 1);
-  assertFrozen(img);
+  doc.body.append(copy);
+  await settle();
+  assertUntouched(copy.querySelector("a"));
 });
 
-test("an image without an address shows no old tag", async () => {
-  const { p, img } = await frozenPage();
-  img.removeAttribute("src");
-  await p.settle();
-  assert.equal(p.canvases().length, 0);
+test("an image that is added and removed at once does no harm", async () => {
+  const { doc, link, img, settle } = page({ late: row() });
+  await settle();
+  const passing = doc.createElement("img");
+  doc.body.append(passing);
+  passing.remove();
+  img.alt = "SOTA"; // the script must still handle what comes after
+  await settle();
+  assertText(link, "SOTA");
 });
 
-test("the script does nothing more once the tags are frozen", async () => {
-  const { p } = await frozenPage(row() + row(HONOR));
+test("the script adds no elements to Torn's rows", async () => {
+  const { doc, settle } = page({ late: row() });
+  await settle();
+  assert.equal(doc.body.querySelectorAll("*").length, 2);
+});
+
+test("the script does nothing more once the tags are text", async () => {
+  const { window, doc, settle } = page({ late: row() + row(HONOR) });
+  await settle();
   let changes = 0;
-  new p.doc.defaultView.MutationObserver((m) => (changes += m.length)).observe(
-    p.doc,
-    { subtree: true, childList: true, attributes: true },
-  );
-  await p.settle();
-  await p.settle();
+  new window.MutationObserver((m) => (changes += m.length)).observe(doc, {
+    subtree: true,
+    childList: true,
+    attributes: true,
+  });
+  await settle();
+  await settle();
   assert.equal(changes, 0);
 });

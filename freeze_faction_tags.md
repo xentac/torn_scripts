@@ -1,36 +1,37 @@
-Stops animated faction tags from moving. Each tag shows its first frame
-instead, so you can still see who is in which faction.
+Shows faction tags as plain text instead of images, so that pages with animated
+tags run faster. You can still see who is in which faction.
 
 ## What it does
 
-- Freezes the small faction tags next to player names, on every Torn page.
-- Keeps the links and the faction names that show when you hover.
+- Replaces the faction tag images next to player names with the tag's text, on
+  every Torn page.
+- Keeps the links to the factions.
 - Leaves honor bars and all other images alone.
 
-There is nothing to set up. Install it and reload Torn. To get the animations
-back, turn the script off and reload.
+There is nothing to set up. Install it and reload Torn. To get the images back,
+turn the script off and reload.
 
 ## Is it safe to use?
 
-- It makes no requests, to Torn or anywhere else. It uses the tag images that
-  your browser has already loaded.
+- It makes no requests, to Torn or anywhere else. Torn's page already contains
+  the text of each tag.
 - It needs no API key, and it collects and saves nothing.
 - It does not click or fill in anything.
 
-## Does it slow Torn down?
+## Does it make Torn faster?
 
-On a test page with 100 animated tags, desktop Chromium used far less CPU while
-the page was still: 10 ms instead of 620 ms over 4 seconds. Scrolling took
-slightly more work, and loading the page or resizing the window took noticeably
-more.
+Yes, on pages with animated tags. On a test page with 100 tags, 20 of them
+animated, loading, scrolling, resizing, and redrawing the list all took less
+CPU with the script, in Chromium and Firefox. While the page was still, it used
+almost none. Pages without tags gain nothing, and take slightly more work to
+load.
 
 ## Good to know
 
-- A tag can move for a moment while it loads.
-- If a faction's animation starts with an empty or half-drawn picture, that is
-  what you will see.
-- The script freezes all faction tags, because it can't tell which ones are
-  animated. Still tags should look the same as before.
+- All faction tag images become text, because the script can't tell which ones
+  are animated.
+- Version 1 was called Freeze Faction Tags and showed a still picture of each
+  tag. That made some things slower, so version 2 shows text instead.
 
 ## Something looks wrong?
 
