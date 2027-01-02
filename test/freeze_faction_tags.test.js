@@ -25,6 +25,9 @@ const row = (src = TAG_1, alt = "JFK™") =>
 // From the Faction Warfare page: the tag has no text, the name is next to it.
 const WAR_ROW = `<span class="faction___R1nu7 first___d43SN"><a href="/factions.php?step=profile&amp;ID=16053" class="tagWp___MWuNv user faction diamond"><img class="tag___IxeI8" alt="" src="https://factiontags.torn.com/16053-26402.png"></a> <a href="/factions.php?step=profile&amp;ID=16053" class="name____WIJR"><span>Asylum 2.0</span></a></span>`;
 
+// From the Hall of Fame's faction lists: the alt is the faction's name.
+const HOF_ROW = `<li><a href="factions.php?step=profile&amp;ID=1117" class="tdFactionLink___uLkbE"><div class="tdFactionImageWrapper___FKyez"><img alt="Next Level Ascension" src="https://factiontags.torn.com/1117-89645.png"></div><div class="tdFactionName___dqu63">Next Level Ascension</div></a></li>`;
+
 function page(rows = row()) {
   const { window } = new JSDOM(`<!doctype html><body><ul>${rows}</ul></body>`, {
     url: "https://www.torn.com/page.php",
@@ -139,6 +142,22 @@ test("a tag without a text is hidden and keeps its space", async () => {
   assert.equal(style(p.img).visibility, "hidden");
   assert.notEqual(style(p.img).display, "none");
   assert.equal(text(p.img), null);
+});
+
+test("a name that Torn already shows next to the tag is not repeated", async () => {
+  const p = watchingPage(HOF_ROW + row());
+  const later = p.add(HOF_ROW);
+  await p.settle();
+  for (const img of [p.img, later]) {
+    assert.equal(text(img), null);
+    assert.equal(style(img).visibility, "hidden");
+    assert.notEqual(style(img).display, "none");
+  }
+});
+
+test("a tag stays when the player next to it has the same name", () => {
+  const p = watchingPage(row().replace("</li>", '<a class="user name">JFK™</a></li>'));
+  assert.equal(text(p.img), "JFK™");
 });
 
 test("other images stay as they are", async () => {
