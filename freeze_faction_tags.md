@@ -5,9 +5,8 @@ tags run faster. You can still see who is in which faction.
 
 - Replaces the faction tag images next to player names with the tag's text, on
   every Torn page.
-- Hides the tag images on the Faction Warfare page and in the Hall of Fame's
-  faction lists, where Torn doesn't give the tag's text. The faction's name is
-  right beside each one.
+- Hides the tag images on the Faction Warfare page, where Torn gives no text for
+  the tags. The faction's name is right beside each one.
 - Keeps the links to the factions.
 - Leaves honor bars and all other images alone.
 

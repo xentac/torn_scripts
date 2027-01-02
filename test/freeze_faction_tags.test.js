@@ -28,6 +28,14 @@ const WAR_ROW = `<span class="faction___R1nu7 first___d43SN"><a href="/factions.
 // From the Hall of Fame's faction lists: the alt is the faction's name.
 const HOF_ROW = `<li><a href="factions.php?step=profile&amp;ID=1117" class="tdFactionLink___uLkbE"><div class="tdFactionImageWrapper___FKyez"><img alt="Next Level Ascension" src="https://factiontags.torn.com/1117-89645.png"></div><div class="tdFactionName___dqu63">Next Level Ascension</div></a></li>`;
 
+// What React keeps for a Hall of Fame image: its own data, and above it the
+// data of the faction. React can keep an older version of each as `alternate`.
+const faction = (name, tag) => ({ memoizedProps: { name, tag }, return: null });
+function setReactData(img, data) {
+  const link = { memoizedProps: { href: "#" }, return: data };
+  img.__reactFiber$x1 = { memoizedProps: { alt: img.alt }, return: link };
+}
+
 function page(rows = row()) {
   const { window } = new JSDOM(`<!doctype html><body><ul>${rows}</ul></body>`, {
     url: "https://www.torn.com/page.php",
@@ -153,6 +161,64 @@ test("a name that Torn already shows next to the tag is not repeated", async () 
     assert.equal(style(img).visibility, "hidden");
     assert.notEqual(style(img).display, "none");
   }
+});
+
+test("a tag that only React knows is shown in the image's space", () => {
+  const p = page(HOF_ROW);
+  setReactData(p.img, faction("Next Level Ascension", "NLA"));
+  p.animate();
+  assert.equal(text(p.img), "NLA");
+  assert.equal(style(p.img).visibility, "hidden");
+  assert.notEqual(style(p.img).display, "none");
+});
+
+test("the space stays empty when React's data has no usable tag", () => {
+  const name = "Next Level Ascension";
+  const unusable = [
+    null,
+    { memoizedProps: null, return: null },
+    { memoizedProps: name, return: null },
+    { memoizedProps: { name }, return: null },
+    { memoizedProps: { tag: "NLA" }, return: null },
+    faction(name, ""),
+    faction(name, null),
+    faction(name, { text: "NLA" }),
+  ];
+  for (const data of unusable) {
+    const p = page(HOF_ROW + row());
+    setReactData(p.img, data);
+    p.animate();
+    assert.equal(text(p.img), null);
+    assert.equal(style(p.img).visibility, "hidden");
+    assert.equal(text(p.doc.querySelectorAll("img")[1]), "JFK™");
+  }
+  const p = page(HOF_ROW);
+  p.img.__reactFiber$x1 = null;
+  p.animate();
+  assert.equal(text(p.img), null);
+});
+
+test("React's data of another faction is not used", () => {
+  const p = page(HOF_ROW);
+  setReactData(p.img, faction("Aquarius", "AQUA"));
+  p.animate();
+  assert.equal(text(p.img), null);
+});
+
+test("a reused row shows the new faction's tag, or none", async () => {
+  const p = page(HOF_ROW);
+  const data = faction("Next Level Ascension", "NLA");
+  setReactData(p.img, data);
+  p.animate();
+  const show = async (name) => {
+    p.img.alt = name;
+    p.img.parentElement.nextElementSibling.textContent = name;
+    await p.settle();
+    return text(p.img);
+  };
+  data.alternate = faction("Aquarius", "AQUA");
+  assert.equal(await show("Aquarius"), "AQUA");
+  assert.equal(await show("Dystopia"), null);
 });
 
 test("a tag stays when the player next to it has the same name", () => {
